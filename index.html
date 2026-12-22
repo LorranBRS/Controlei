@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="Controle simples para MEI: entradas, saídas, limite anual e relatório para a declaração.">
   <title>Controlei</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icone-180.png">
+  <meta name="theme-color" content="#ffffff">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -56,6 +59,11 @@
 
     <section class="cartao nao-imprimir">
       <h2>Lançamentos de <span class="txt-ano"></span></h2>
+      <div class="filtros" role="search">
+        <label>Mês<select id="f-mes" autocomplete="off"><option value="0">Todos os meses</option></select></label>
+        <label>Buscar<input id="f-busca" type="search" placeholder="Parte da descrição" autocomplete="off"></label>
+      </div>
+      <div id="f-resultado" class="filtro-ativo" hidden><span id="f-texto" class="suave" role="status"></span><button id="f-limpar">Limpar filtro</button></div>
       <ul id="lista"></ul>
       <p id="lista-vazia" class="suave">Nenhum lançamento neste ano. Registre o primeiro no formulário acima.</p>
     </section>
@@ -92,10 +100,17 @@
         <label>CNPJ<input name="cnpj" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"></label>
         <label>Data de abertura<input name="abertura" type="date" min="2009-01-01" max="2099-12-31"></label>
         <label>Limite anual (R$)<input name="limite" inputmode="decimal" required></label>
-        <label class="marcar"><input name="empregado" type="checkbox"> Tive empregado no ano</label>
+        <label class="marcar"><input name="empregado" type="checkbox"> <span>Tive empregado em <span class="txt-ano"></span></span></label>
         <p id="msg-mei" class="aviso largo" role="status" hidden></p>
         <div class="acoes largo"><button class="principal">Salvar dados</button></div>
       </form>
+    </section>
+
+    <section class="cartao nao-imprimir" id="instalar">
+      <h2>Instalar como aplicativo</h2>
+      <p>O Controlei abre pelo ícone e funciona sem internet.</p>
+      <div class="acoes" id="acoes-instalar" hidden><button id="botao-instalar">Instalar</button></div>
+      <p class="suave"><b>Android (Chrome):</b> menu ⋮ e "Adicionar à tela inicial" ou "Instalar app".<br><b>iPhone (Safari):</b> Compartilhar e "Adicionar à Tela de Início". No iPhone o aplicativo começa vazio: baixe uma cópia antes e restaure dentro dele.</p>
     </section>
 
     <section class="cartao nao-imprimir">

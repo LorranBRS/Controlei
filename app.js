@@ -26,7 +26,12 @@
   function carregar() {
     try {
       const bruto = localStorage.getItem(CHAVE);
-      dados = bruto ? R.validarDados(JSON.parse(bruto)) : R.dadosVazios();
+      const lido = bruto && JSON.parse(bruto);
+      dados = bruto ? R.validarDados(lido, Number(hoje().slice(0, 4))) : R.dadosVazios();
+      if (bruto && lido.versao !== dados.versao) {
+        // Formato antigo: guarda já convertido. Se falhar, converte de novo na próxima vez.
+        try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch (e) { /* segue com o original salvo */ }
+      }
       bloqueado = false;
       mostrar($("erro-salvar"), "");
     } catch (e) {
@@ -97,6 +102,28 @@
     } catch (e) { /* sem suporte: a cópia continua sendo a proteção */ }
   }
 
+  /** Atualiza o resumo do filtro e devolve os lançamentos que devem aparecer. */
+  function desenharFiltro() {
+    const mes = Number($("f-mes").value);
+    const busca = $("f-busca").value;
+    const lista = R.filtrar(dados.lancamentos, ano, mes, busca);
+    const ativo = mes > 0 || busca.trim() !== "";
+    const t = R.resumo(lista, ano);
+    $("f-resultado").hidden = !ativo;
+    $("f-texto").textContent = ativo
+      ? lista.length + (lista.length === 1 ? " lançamento" : " lançamentos") + " · Entradas " + R.formatarValor(t.entradas) + " · Saídas " + R.formatarValor(t.saidas)
+      : "";
+    $("lista-vazia").textContent = ativo
+      ? "Nenhum lançamento encontrado com esse filtro."
+      : "Nenhum lançamento neste ano. Registre o primeiro no formulário acima.";
+    return lista;
+  }
+
+  function limparFiltro() {
+    $("f-mes").value = "0";
+    $("f-busca").value = "";
+  }
+
   function desenhar() {
     desenharCopia();
     const atual = Number(hoje().slice(0, 4));
@@ -124,12 +151,15 @@
     const semAviso = s.nivel === "ok" && limite > 0;
     mostrar($("aviso-limite"), semAviso ? "" : s.texto, s.nivel === "excedido" || s.nivel === "desenquadrado" ? "perigo" : "alerta");
 
-    const lista = dados.lancamentos.filter((l) => Number(l.data.slice(0, 4)) === ano).sort((a, b) => b.data.localeCompare(a.data));
+    const lista = desenharFiltro();
     $("lista").replaceChildren(...lista.map((l) => {
       const li = el("li");
       const info = el("div", l.descricao, "info");
       const detalhe = l.tipo === "saida" ? "Saída" : l.receita === "comercio" ? "Comércio / Indústria" : "Serviços";
       info.append(el("small", l.data.split("-").reverse().join("/") + " · " + detalhe));
+      const repetir = el("button", "Repetir");
+      repetir.setAttribute("aria-label", "Repetir " + l.descricao);
+      repetir.onclick = () => repetirLanc(l);
       const editar = el("button", "Editar");
       editar.setAttribute("aria-label", "Editar " + l.descricao);
       editar.onclick = () => editarLanc(l);
@@ -142,7 +172,7 @@
           desenhar();
         }
       };
-      li.append(info, el("b", (l.tipo === "entrada" ? "+ " : "− ") + f(l.valor), l.tipo === "entrada" ? "verde" : "vermelho"), editar, excluir);
+      li.append(info, el("b", (l.tipo === "entrada" ? "+ " : "− ") + f(l.valor), l.tipo === "entrada" ? "verde" : "vermelho"), repetir, editar, excluir);
       return li;
     }));
     $("lista-vazia").hidden = lista.length > 0;
@@ -151,7 +181,7 @@
     $("r-comercio").textContent = f(r.comercio);
     $("r-servicos").textContent = f(r.servicos);
     $("r-total").textContent = f(r.entradas);
-    $("r-empregado").textContent = dados.mei.empregado ? "Sim" : "Não";
+    $("r-empregado").textContent = dados.mei.empregadoAnos.includes(ano) ? "Sim" : "Não";
     $("r-limite").textContent = f(limite) + " (" + s.percentual.toLocaleString("pt-BR") + "% usado)";
     const linha = (nome, m) => {
       const tr = el("tr");
@@ -184,21 +214,46 @@
     ajustarTipo();
   }
 
-  function editarLanc(l) {
+  function preencherLanc(l, data) {
     const c = formLanc.elements;
-    editando = l.id;
     c.tipo.value = l.tipo;
     if (l.receita) c.receita.value = l.receita;
     c.valor.value = (l.valor / 100).toFixed(2).replace(".", ",");
-    c.data.value = l.data;
+    c.data.value = data;
     c.descricao.value = l.descricao;
-    $("titulo-form").textContent = "Editar lançamento";
-    $("salvar-lanc").textContent = "Salvar alteração";
     $("cancelar-edicao").hidden = false;
     mostrar($("erro-lanc"), "");
     ajustarTipo();
     $("titulo-form").scrollIntoView({ block: "center" });
     c.valor.focus({ preventScroll: true });
+  }
+
+  function editarLanc(l) {
+    editando = l.id;
+    $("titulo-form").textContent = "Editar lançamento";
+    $("salvar-lanc").textContent = "Salvar alteração";
+    $("cancelar-edicao").textContent = "Cancelar edição";
+    preencherLanc(l, l.data);
+  }
+
+  /** Copia para o formulário com a data de hoje. Só vira lançamento quando a pessoa salvar. */
+  function repetirLanc(l) {
+    editando = null;
+    $("titulo-form").textContent = "Repetir lançamento";
+    $("salvar-lanc").textContent = "Salvar lançamento";
+    $("cancelar-edicao").textContent = "Cancelar";
+    preencherLanc(l, hoje());
+  }
+
+  function preencherEmpregado() {
+    formMei.elements.empregado.checked = dados.mei.empregadoAnos.includes(ano);
+  }
+
+  function mudarAno(novo) {
+    if (novo === ano) return;
+    ano = novo;
+    preencherEmpregado();
+    mostrar($("msg-mei"), "");
   }
 
   function preencherMei() {
@@ -207,7 +262,7 @@
     c.cnpj.value = dados.mei.cnpj;
     c.abertura.value = dados.mei.abertura;
     c.limite.value = (dados.mei.limite / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
-    c.empregado.checked = dados.mei.empregado;
+    preencherEmpregado();
   }
 
   function baixar(nome, conteudo, tipo) {
@@ -221,7 +276,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  $("ano").onchange = (e) => { ano = Number(e.target.value); desenhar(); };
+  $("ano").onchange = (e) => { mudarAno(Number(e.target.value)); desenhar(); };
+  MESES.forEach((m, i) => $("f-mes").append(new Option(m, i + 1)));
+  $("f-mes").onchange = desenhar;
+  $("f-busca").oninput = desenhar;
+  $("f-limpar").onclick = () => { limparFiltro(); desenhar(); $("f-busca").focus(); };
   formLanc.addEventListener("change", ajustarTipo);
   $("cancelar-edicao").onclick = limparForm;
 
@@ -238,7 +297,9 @@
       return mostrar($("erro-lanc"), "O lançamento não foi salvo. Veja o aviso no topo da página.", "perigo");
     }
     protegerDados(true);
-    ano = Number(l.data.slice(0, 4));
+    mudarAno(Number(l.data.slice(0, 4)));
+    // O que acabou de ser salvo não pode sumir por causa de um filtro
+    if (!R.filtrar([l], ano, Number($("f-mes").value), $("f-busca").value).length) limparFiltro();
     limparForm();
     desenhar();
   };
@@ -255,7 +316,7 @@
       cnpj: digitos.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"),
       abertura: c.abertura.value,
       limite,
-      empregado: c.empregado.checked,
+      empregadoAnos: [...dados.mei.empregadoAnos.filter((a) => a !== ano), ...(c.empregado.checked ? [ano] : [])].sort((a, b) => a - b),
     };
     if (!gravar({ ...dados, mei })) return mostrar($("msg-mei"), "Os dados não foram salvos. Veja o aviso no topo da página.", "perigo");
     preencherMei();
@@ -286,7 +347,7 @@
     try {
       let lido;
       try { lido = JSON.parse(await arquivo.text()); } catch (_) { throw new Error("Este arquivo não é um backup do Controlei."); }
-      const novos = R.validarDados(lido);
+      const novos = R.validarDados(lido, Number(hoje().slice(0, 4)));
       if (!confirm("Restaurar " + novos.lancamentos.length + " lançamento(s)? Isso substitui tudo o que está neste navegador (" + dados.lancamentos.length + " lançamento(s)).")) return;
       if (!gravar(novos, true)) throw new Error("A cópia não foi restaurada. Veja o aviso no topo da página.");
       gravarCopia({ ultima: hoje() }); // o que está na tela agora existe no arquivo
@@ -308,6 +369,23 @@
     preencherMei();
     desenhar();
   });
+
+  // Aplicativo: instalação e uso sem internet
+  let convite = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    convite = e;
+    $("acoes-instalar").hidden = false;
+  });
+  $("botao-instalar").onclick = () => {
+    if (!convite) return;
+    convite.prompt();
+    convite = null; // o navegador só aceita usar cada convite uma vez
+    $("acoes-instalar").hidden = true;
+  };
+  window.addEventListener("appinstalled", () => { $("instalar").hidden = true; });
+  $("instalar").hidden = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { /* sem ele, só não abre offline */ });
 
   carregar();
   limparForm();

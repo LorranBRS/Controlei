@@ -43,6 +43,9 @@ progress.excedido, progress.desenquadrado { accent-color: var(--vermelho); }
 .lembrete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .lembrete span { flex: 1 1 240px; }
 #msg-copia { margin-top: 12px; }
+.filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.filtros label { font-size: .9rem; font-weight: 600; }
+.filtro-ativo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
 #lista { list-style: none; margin: 0; padding: 0; }
 #lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 0; border-top: 1px solid #e8ecf2; }
 #lista .info { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }

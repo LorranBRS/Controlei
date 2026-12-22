@@ -88,20 +88,41 @@
     return r;
   }
 
+  /** Compara sem ligar para maiúsculas nem acentos. */
+  const simplificar = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  /** Lançamentos do ano, do mais novo ao mais antigo. mes: 1 a 12, ou 0 para todos. */
+  function filtrar(lancamentos, ano, mes, busca) {
+    const procurado = simplificar(busca || "");
+    return lancamentos
+      .filter((l) => Number(l.data.slice(0, 4)) === ano &&
+        (!mes || Number(l.data.slice(5, 7)) === mes) &&
+        simplificar(l.descricao).includes(procurado))
+      .sort((a, b) => b.data.localeCompare(a.data));
+  }
+
   const dadosVazios = () => ({
-    versao: 1,
-    mei: { nome: "", cnpj: "", abertura: "", limite: LIMITE_PADRAO, empregado: false },
+    versao: 2,
+    mei: { nome: "", cnpj: "", abertura: "", limite: LIMITE_PADRAO, empregadoAnos: [] },
     lancamentos: [],
   });
 
-  /** Confere dados salvos ou de backup. Lança erro em vez de aceitar algo pela metade. */
-  function validarDados(d) {
-    if (!d || d.versao !== 1 || !d.mei || !Array.isArray(d.lancamentos)) {
+  /**
+   * Confere dados salvos ou de backup. Lança erro em vez de aceitar algo pela metade.
+   * Na versão 1 "empregado" valia para todos os anos: vira os anos com lançamento mais o atual,
+   * para os relatórios continuarem mostrando o que já mostravam.
+   */
+  function validarDados(d, anoAtual) {
+    if (!d || (d.versao !== 1 && d.versao !== 2) || !d.mei || !Array.isArray(d.lancamentos)) {
       throw new Error("Este arquivo não é um backup do Controlei.");
     }
     const m = d.mei;
     if (typeof m.nome !== "string" || typeof m.cnpj !== "string" || !Number.isSafeInteger(m.limite) || m.limite <= 0 ||
         (m.abertura !== "" && !dataValida(m.abertura))) {
+      throw new Error("Os dados do MEI no arquivo estão inválidos.");
+    }
+    const anoOk = (a) => Number.isInteger(a) && a >= 1900 && a <= 9999;
+    if (d.versao === 2 && !(Array.isArray(m.empregadoAnos) && m.empregadoAnos.every(anoOk))) {
       throw new Error("Os dados do MEI no arquivo estão inválidos.");
     }
     const ids = new Set();
@@ -115,9 +136,11 @@
       ids.add(l.id);
       return { id: l.id, tipo: l.tipo, data: l.data, valor: l.valor, descricao: l.descricao.slice(0, 200), receita: l.tipo === "entrada" ? l.receita : null };
     });
+    const anos = d.versao === 2 ? m.empregadoAnos
+      : m.empregado === true ? [...lancamentos.map((l) => Number(l.data.slice(0, 4))), anoAtual].filter(anoOk) : [];
     return {
-      versao: 1,
-      mei: { nome: m.nome.slice(0, 160), cnpj: m.cnpj.slice(0, 18), abertura: m.abertura, limite: m.limite, empregado: m.empregado === true },
+      versao: 2,
+      mei: { nome: m.nome.slice(0, 160), cnpj: m.cnpj.slice(0, 18), abertura: m.abertura, limite: m.limite, empregadoAnos: [...new Set(anos)].sort((a, b) => a - b) },
       lancamentos,
     };
   }
@@ -157,7 +180,7 @@
     return "\uFEFF" + [["Data", "Tipo", "Receita", "Descrição", "Valor (R$)"], ...linhas].map((l) => l.map(celula).join(";")).join("\r\n");
   }
 
-  const api = { LIMITE_PADRAO, lerValor, formatarValor, dataValida, cnpjValido, limiteDoAno, situacao, resumo, dadosVazios, validarDados, lembreteCopia, gerarCSV };
+  const api = { LIMITE_PADRAO, lerValor, formatarValor, dataValida, cnpjValido, limiteDoAno, situacao, resumo, filtrar, dadosVazios, validarDados, lembreteCopia, gerarCSV };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Regras = api;
 })(typeof window !== "undefined" ? window : globalThis);

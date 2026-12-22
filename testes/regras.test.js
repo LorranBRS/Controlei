@@ -33,7 +33,7 @@ test("CNPJ e datas", () => {
 test("backup: ida e volta, e recusa dados inválidos", () => {
   const d = { ...R.dadosVazios(), lancamentos: [lanc()] };
   assert.deepEqual(R.validarDados(JSON.parse(JSON.stringify(d))), d);
-  for (const ruim of [null, {}, { ...d, versao: 2 }, { ...d, lancamentos: [lanc({ valor: "10" })] }, { ...d, lancamentos: [lanc(), lanc()] }, { ...d, lancamentos: [lanc({ receita: null })] }]) assert.throws(() => R.validarDados(ruim));
+  for (const ruim of [null, {}, { ...d, versao: 3 }, { ...d, mei: { ...d.mei, empregadoAnos: ["2026"] } }, { ...d, mei: { ...d.mei, empregadoAnos: undefined } }, { ...d, lancamentos: [lanc({ valor: "10" })] }, { ...d, lancamentos: [lanc(), lanc()] }, { ...d, lancamentos: [lanc({ receita: null })] }]) assert.throws(() => R.validarDados(ruim));
 });
 test("CSV escapa aspas e fórmulas", () => {
   const csv = R.gerarCSV([lanc({ descricao: '=1+"x"' })], 2026);
@@ -52,4 +52,20 @@ test("lembrete de cópia", () => {
   assert.match(l({ ultima: "2026-11-01", desde: "2026-11-22" }), /há 30 dias/);
   assert.equal(l({ desde: "2027-01-10" }), ""); // relógio adiantado
   assert.match(l({ ultima: "x", desde: 5 }), /ainda não baixou/);
+});
+
+test("versão 1 é convertida sem perder lançamentos", () => {
+  const v1 = (empregado, lancamentos) => ({ versao: 1, mei: { nome: "Ana", cnpj: "", abertura: "", limite: 8100000, empregado }, lancamentos });
+  const antigos = [lanc(), lanc({ id: "b", data: "2024-01-05" }), lanc({ id: "c" })];
+  const d = R.validarDados(v1(true, antigos), 2027);
+  assert.equal(d.versao, 2);
+  assert.deepEqual(d.lancamentos, antigos);
+  assert.deepEqual(d.mei, { nome: "Ana", cnpj: "", abertura: "", limite: 8100000, empregadoAnos: [2024, 2026, 2027] });
+  assert.deepEqual(R.validarDados(v1(false, antigos), 2027).mei.empregadoAnos, []);
+  assert.deepEqual(R.validarDados(d, 2030), d);
+});
+test("filtro por mês e descrição", () => {
+  const ls = [lanc({ id: "1", descricao: "Pão de Açúcar", data: "2026-01-05" }), lanc({ id: "2", descricao: "Internet", data: "2026-01-20" }), lanc({ id: "3", descricao: "internet", data: "2026-02-20" }), lanc({ id: "4", descricao: "Internet", data: "2025-01-20" })];
+  const ids = (mes, busca) => R.filtrar(ls, 2026, mes, busca).map((l) => l.id).join("");
+  assert.deepEqual([ids(0, ""), ids(1, ""), ids(0, " INTERNET "), ids(1, "internet"), ids(0, "acucar"), ids(3, ""), ids(0, ".*")], ["321", "21", "32", "2", "1", "", ""]);
 });

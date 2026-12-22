@@ -9,3 +9,4 @@ Responda sempre em **português do Brasil**. Este projeto **não** tem relação
 - Cálculos ficam só em `regras.js`, com testes em `testes/`. Rode `node --test`.
 - Texto digitado pelo usuário entra na tela por `textContent`, nunca por `innerHTML`.
 - Tudo na `main` pode ficar público: nunca commitar cópias de segurança nem dados reais.
+- `sw.js` guarda a página para uso offline. Mudou qualquer arquivo listado nele? Atualize `VERSAO` com o valor que `node --test` informar, senão quem já usa não recebe a mudança.
