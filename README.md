@@ -10,6 +10,7 @@ Os lançamentos ficam só no navegador em que você usa a página. Eles não vã
 
 - cada navegador ou aparelho tem os próprios dados;
 - limpar os dados do navegador apaga os lançamentos;
+- a página lembra você quando há mudanças sem cópia há 15 dias ou quando nunca houve cópia;
 - use **Baixar cópia** com frequência, e **Restaurar cópia** para recuperar ou levar para outro aparelho.
 
 Nunca coloque o arquivo da cópia neste repositório.

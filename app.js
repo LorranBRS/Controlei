@@ -3,6 +3,7 @@
   "use strict";
   const R = window.Regras;
   const CHAVE = "controlei:dados";
+  const CHAVE_COPIA = "controlei:copia"; // só datas, para o lembrete de cópia
   const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
   const $ = (id) => document.getElementById(id);
   const formLanc = $("form-lanc");
@@ -34,11 +35,24 @@
     }
   }
 
+  function lerCopia() {
+    try { return JSON.parse(localStorage.getItem(CHAVE_COPIA)) || {}; } catch (e) { return {}; }
+  }
+
+  function gravarCopia(copia) {
+    try { localStorage.setItem(CHAVE_COPIA, JSON.stringify(copia)); } catch (e) { /* só afeta o lembrete */ }
+  }
+
   /** Só troca os dados em memória depois que o navegador confirmou a gravação. */
   function gravar(novos, forcar) {
     if (bloqueado && !forcar) return false;
     try {
-      localStorage.setItem(CHAVE, JSON.stringify(novos));
+      const antes = localStorage.getItem(CHAVE);
+      const depois = JSON.stringify(novos);
+      localStorage.setItem(CHAVE, depois);
+      const copia = lerCopia();
+      // Dados antigos que nunca tiveram cópia seguem sem "desde", para o lembrete aparecer já
+      if (antes !== depois && !copia.desde && (copia.ultima || !dados.lancamentos.length)) gravarCopia({ ...copia, desde: hoje() });
     } catch (e) {
       mostrar($("erro-salvar"), "O navegador não deixou salvar. Libere espaço ou saia do modo anônimo e tente de novo.", "perigo");
       return false;
@@ -56,7 +70,35 @@
     return e;
   }
 
+  function desenharCopia() {
+    const copia = lerCopia();
+    const texto = bloqueado ? "" : R.lembreteCopia(copia, dados.lancamentos.length, hoje());
+    $("txt-lembrete").textContent = texto;
+    $("lembrete-copia").hidden = !texto;
+    $("estado-copia").textContent = R.dataValida(copia.ultima)
+      ? "Última cópia: " + copia.ultima.split("-").reverse().join("/") + (copia.desde ? ". Há mudanças depois dela." : ". Está em dia.")
+      : "Nenhuma cópia feita neste navegador.";
+  }
+
+  /** Pede ao navegador para não apagar os dados sozinho. Alguns perguntam ao usuário, então só ao salvar. */
+  let pediuProtecao = false;
+  async function protegerDados(pedir) {
+    if (!navigator.storage || !navigator.storage.persisted) return;
+    try {
+      let protegido = await navigator.storage.persisted();
+      if (!protegido && pedir && !pediuProtecao) {
+        pediuProtecao = true;
+        protegido = await navigator.storage.persist();
+      }
+      $("estado-protecao").textContent = protegido
+        ? "Este navegador aceitou não apagar os dados sozinho por falta de espaço."
+        : "Este navegador ainda pode apagar os dados sozinho se faltar espaço. A cópia é a sua garantia.";
+      $("estado-protecao").hidden = false;
+    } catch (e) { /* sem suporte: a cópia continua sendo a proteção */ }
+  }
+
   function desenhar() {
+    desenharCopia();
     const atual = Number(hoje().slice(0, 4));
     const anos = new Set([atual, atual - 1, ano, ...dados.lancamentos.map((l) => Number(l.data.slice(0, 4)))]);
     $("ano").replaceChildren(...[...anos].sort((a, b) => b - a).map((a) => new Option(a, a, false, a === ano)));
@@ -195,6 +237,7 @@
     if (!gravar({ ...dados, lancamentos: [...dados.lancamentos.filter((x) => x.id !== l.id), l] })) {
       return mostrar($("erro-lanc"), "O lançamento não foi salvo. Veja o aviso no topo da página.", "perigo");
     }
+    protegerDados(true);
     ano = Number(l.data.slice(0, 4));
     limparForm();
     desenhar();
@@ -226,10 +269,15 @@
   window.addEventListener("afterprint", () => { document.title = "Controlei"; });
   $("csv").onclick = () => baixar("controlei-" + ano + ".csv", R.gerarCSV(dados.lancamentos, ano), "text/csv;charset=utf-8");
 
-  $("baixar").onclick = () => {
+  const baixarCopia = () => {
     if (bloqueado) return mostrar($("msg-copia"), "Os dados salvos estão ilegíveis, então não há cópia válida para baixar.", "perigo");
     baixar("controlei-copia-" + hoje() + ".json", JSON.stringify(dados, null, 2), "application/json");
+    gravarCopia({ ultima: hoje() });
+    desenharCopia();
+    mostrar($("msg-copia"), "Cópia baixada. Confira o arquivo na pasta de downloads e guarde também fora deste aparelho.");
   };
+  $("baixar").onclick = baixarCopia;
+  $("baixar-lembrete").onclick = () => { baixarCopia(); $("msg-copia").scrollIntoView({ block: "center" }); };
   $("restaurar").onclick = () => $("arquivo").click();
   $("arquivo").onchange = async (e) => {
     const arquivo = e.target.files[0];
@@ -241,6 +289,7 @@
       const novos = R.validarDados(lido);
       if (!confirm("Restaurar " + novos.lancamentos.length + " lançamento(s)? Isso substitui tudo o que está neste navegador (" + dados.lancamentos.length + " lançamento(s)).")) return;
       if (!gravar(novos, true)) throw new Error("A cópia não foi restaurada. Veja o aviso no topo da página.");
+      gravarCopia({ ultima: hoje() }); // o que está na tela agora existe no arquivo
       limparForm();
       preencherMei();
       desenhar();
@@ -252,6 +301,7 @@
 
   // Outra aba alterou os dados: recarrega para uma não apagar o que a outra salvou
   window.addEventListener("storage", (e) => {
+    if (e.key === CHAVE_COPIA) return desenharCopia();
     if (e.key !== CHAVE && e.key !== null) return;
     carregar();
     if (editando && !dados.lancamentos.some((l) => l.id === editando)) limparForm();
@@ -263,4 +313,5 @@
   limparForm();
   preencherMei();
   desenhar();
+  protegerDados(false);
 })();

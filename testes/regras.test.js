@@ -40,3 +40,16 @@ test("CSV escapa aspas e fórmulas", () => {
   assert.ok(csv.includes(`"'=1+""x"""`));
   assert.ok(csv.includes('"100,00"'));
 });
+
+test("lembrete de cópia", () => {
+  const l = (copia, total = 3) => R.lembreteCopia(copia, total, "2026-12-22");
+  assert.equal(l({}, 0), "");
+  assert.match(l({}), /ainda não baixou/);
+  assert.match(l(null), /ainda não baixou/);
+  assert.equal(l({ ultima: "2026-01-01" }), ""); // antiga, mas nada mudou
+  assert.equal(l({ desde: "2026-12-08" }), "");
+  assert.match(l({ desde: "2026-12-07" }), /há 15 dias/);
+  assert.match(l({ ultima: "2026-11-01", desde: "2026-11-22" }), /há 30 dias/);
+  assert.equal(l({ desde: "2027-01-10" }), ""); // relógio adiantado
+  assert.match(l({ ultima: "x", desde: 5 }), /ainda não baixou/);
+});

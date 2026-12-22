@@ -20,6 +20,11 @@
     <noscript><p class="aviso perigo">Ative o JavaScript do navegador para usar o Controlei.</p></noscript>
     <p id="aviso-limite" class="aviso nao-imprimir" role="status" hidden></p>
 
+    <div id="lembrete-copia" class="aviso alerta lembrete nao-imprimir" role="status" hidden>
+      <span id="txt-lembrete"></span>
+      <button id="baixar-lembrete">Baixar cópia agora</button>
+    </div>
+
     <section class="cartoes nao-imprimir" aria-label="Resumo">
       <div class="cartao"><span>Entradas</span><b id="c-entradas" class="verde"></b><small id="c-entradas-mes"></small></div>
       <div class="cartao"><span>Saídas</span><b id="c-saidas" class="vermelho"></b><small id="c-saidas-mes"></small></div>
@@ -96,6 +101,8 @@
     <section class="cartao nao-imprimir">
       <h2>Cópia de segurança</h2>
       <p>Seus dados ficam só neste navegador. Se você limpar os dados dele ou trocar de aparelho, eles não vão junto. Baixe uma cópia de vez em quando.</p>
+      <p id="estado-copia" class="suave"></p>
+      <p id="estado-protecao" class="suave" hidden></p>
       <div class="acoes">
         <button id="baixar">Baixar cópia</button>
         <button id="restaurar">Restaurar cópia</button>

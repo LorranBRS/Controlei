@@ -122,6 +122,22 @@
     };
   }
 
+  const DIAS_PARA_LEMBRAR = 15;
+
+  /**
+   * Texto do lembrete de cópia de segurança, ou "" se não precisa lembrar.
+   * copia.ultima: dia da última cópia; copia.desde: dia da primeira mudança ainda sem cópia.
+   */
+  function lembreteCopia(copia, totalLancamentos, hoje) {
+    if (!totalLancamentos) return "";
+    const ultima = copia && dataValida(copia.ultima) ? copia.ultima : null;
+    const desde = copia && dataValida(copia.desde) ? copia.desde : null;
+    if (!desde) return ultima ? "" : "Você ainda não baixou uma cópia de segurança dos seus lançamentos.";
+    const dias = Math.round((Date.parse(hoje) - Date.parse(desde)) / 86400000);
+    if (dias < DIAS_PARA_LEMBRAR) return "";
+    return "Há mudanças feitas há " + dias + " dias que ainda não estão em nenhuma cópia de segurança.";
+  }
+
   function gerarCSV(lancamentos, ano) {
     const celula = (v) => {
       let s = String(v);
@@ -141,7 +157,7 @@
     return "\uFEFF" + [["Data", "Tipo", "Receita", "Descrição", "Valor (R$)"], ...linhas].map((l) => l.map(celula).join(";")).join("\r\n");
   }
 
-  const api = { LIMITE_PADRAO, lerValor, formatarValor, dataValida, cnpjValido, limiteDoAno, situacao, resumo, dadosVazios, validarDados, gerarCSV };
+  const api = { LIMITE_PADRAO, lerValor, formatarValor, dataValida, cnpjValido, limiteDoAno, situacao, resumo, dadosVazios, validarDados, lembreteCopia, gerarCSV };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Regras = api;
 })(typeof window !== "undefined" ? window : globalThis);
