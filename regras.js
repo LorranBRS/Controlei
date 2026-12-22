@@ -6,6 +6,7 @@
   "use strict";
 
   const LIMITE_PADRAO = 8100000; // R$ 81.000,00
+  const RECEITAS = { comercio: "Comércio", industria: "Indústria", servicos: "Serviços" };
   const TOLERANCIA = 0.2;
   const VALOR_MAXIMO = 10000000000; // R$ 100 milhões
 
@@ -32,15 +33,92 @@
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
   }
 
+  /** Tira a pontuação de CPF ou CNPJ. */
+  const limparDocumento = (texto) => String(texto).replace(/[\s./-]/g, "").toUpperCase();
+
+  /** Aceita também o CNPJ com letras: cada caractere vale seu código ASCII menos 48. */
   function cnpjValido(texto) {
-    const c = String(texto).replace(/\D/g, "");
-    if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+    const c = limparDocumento(texto);
+    if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(\d)\1{13}$/.test(c)) return false;
     const digito = (pesos) => {
-      const resto = pesos.reduce((soma, p, i) => soma + Number(c[i]) * p, 0) % 11;
+      const resto = pesos.reduce((soma, p, i) => soma + (c.charCodeAt(i) - 48) * p, 0) % 11;
       return resto < 2 ? 0 : 11 - resto;
     };
     const p1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
     return digito(p1) === Number(c[12]) && digito([6, ...p1]) === Number(c[13]);
+  }
+
+  function cpfValido(texto) {
+    const c = limparDocumento(texto);
+    if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
+    const digito = (n) => {
+      let soma = 0;
+      for (let i = 0; i < n; i++) soma += Number(c[i]) * (n + 1 - i);
+      return ((soma * 10) % 11) % 10;
+    };
+    return digito(9) === Number(c[9]) && digito(10) === Number(c[10]);
+  }
+
+  /** Põe a pontuação de um CPF ou CNPJ já conferido. */
+  function formatarDocumento(texto) {
+    const c = limparDocumento(texto);
+    return c.length === 11
+      ? c.replace(/^(...)(...)(...)(..)$/, "$1.$2.$3-$4")
+      : c.replace(/^(..)(...)(...)(....)(..)$/, "$1.$2.$3/$4-$5");
+  }
+
+  /** Quantidade com até 3 casas ("2", "1,5", "1.500"). Devolve milésimos (inteiro) ou NaN. */
+  function lerQuantidade(texto) {
+    let s = String(texto).trim();
+    if (/^\d{1,3}(\.\d{3})+(,\d{1,3})?$/.test(s)) s = s.replace(/\./g, "");
+    s = s.replace(",", ".");
+    if (!/^\d{1,6}(\.\d{1,3})?$/.test(s)) return NaN;
+    return Math.round(Number(s) * 1000) || NaN;
+  }
+
+  const formatarQuantidade = (milesimos) => (milesimos / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+  /** Subtotal em centavos: quantidade em milésimos vezes preço em centavos. */
+  const subtotal = (quantidade, preco) => Math.round((quantidade * preco) / 1000);
+
+  function somarDias(iso, dias) {
+    const d = new Date(iso + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+  }
+
+  const UNIDADES = ["", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+  const DEZENAS = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+  const CENTENAS = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos", "oitocentos", "novecentos"];
+
+  /** 1 a 999 */
+  function grupoPorExtenso(n) {
+    if (n === 100) return "cem";
+    const resto = n % 100;
+    const dezena = resto < 20 ? [UNIDADES[resto]] : [DEZENAS[Math.floor(resto / 10)], UNIDADES[resto % 10]];
+    return [CENTENAS[Math.floor(n / 100)], ...dezena].filter(Boolean).join(" e ");
+  }
+
+  /** Centavos (até R$ 999 milhões) para texto: 123456 vira "mil duzentos e trinta e quatro reais e cinquenta e seis centavos". */
+  function porExtenso(centavos) {
+    const reais = Math.floor(centavos / 100);
+    const cent = centavos % 100;
+    const milhoes = Math.floor(reais / 1000000);
+    const mil = Math.floor(reais / 1000) % 1000;
+    const resto = reais % 1000;
+    const grupos = [];
+    if (milhoes) grupos.push([milhoes, grupoPorExtenso(milhoes) + (milhoes === 1 ? " milhão" : " milhões")]);
+    if (mil) grupos.push([mil, mil === 1 ? "mil" : grupoPorExtenso(mil) + " mil"]);
+    if (resto) grupos.push([resto, grupoPorExtenso(resto)]);
+    let texto = "";
+    grupos.forEach(([n, t], i) => {
+      const comE = i === grupos.length - 1 && (n <= 100 || n % 100 === 0);
+      texto += (i ? (comE ? " e " : " ") : "") + t;
+    });
+    const partes = [];
+    if (reais) partes.push(texto + (reais === 1 ? " real" : milhoes && !mil && !resto ? " de reais" : " reais"));
+    if (cent) partes.push(grupoPorExtenso(cent) + (cent === 1 ? " centavo" : " centavos"));
+    return partes.join(" e ");
   }
 
   /** No ano de abertura o limite é proporcional; o mês de abertura conta inteiro. */
@@ -71,7 +149,7 @@
 
   function resumo(lancamentos, ano) {
     const meses = Array.from({ length: 12 }, () => ({ entradas: 0, saidas: 0 }));
-    const r = { comercio: 0, servicos: 0, entradas: 0, saidas: 0, resultado: 0, meses };
+    const r = { comercio: 0, industria: 0, servicos: 0, entradas: 0, saidas: 0, resultado: 0, meses };
     for (const l of lancamentos) {
       if (Number(l.data.slice(0, 4)) !== ano) continue;
       const mes = meses[Number(l.data.slice(5, 7)) - 1];
@@ -85,6 +163,21 @@
       }
     }
     r.resultado = r.entradas - r.saidas;
+    return r;
+  }
+
+  /** Receitas do mês (1 a 12) separadas como no modelo oficial. semInfo: entradas antigas, sem indicação de nota. */
+  function resumoMensal(lancamentos, ano, mes) {
+    const zero = () => ({ sem: 0, com: 0, total: 0 });
+    const r = { comercio: zero(), industria: zero(), servicos: zero(), total: 0, semInfo: 0 };
+    for (const l of lancamentos) {
+      if (l.tipo !== "entrada" || Number(l.data.slice(0, 4)) !== ano || Number(l.data.slice(5, 7)) !== mes) continue;
+      const g = r[l.receita];
+      g[l.nota ? "com" : "sem"] += l.valor;
+      g.total += l.valor;
+      r.total += l.valor;
+      if (l.nota === null) r.semInfo++;
+    }
     return r;
   }
 
@@ -102,8 +195,8 @@
   }
 
   const dadosVazios = () => ({
-    versao: 2,
-    mei: { nome: "", cnpj: "", abertura: "", limite: LIMITE_PADRAO, empregadoAnos: [] },
+    versao: 3,
+    mei: { nome: "", cnpj: "", cidade: "", abertura: "", limite: LIMITE_PADRAO, empregadoAnos: [] },
     lancamentos: [],
   });
 
@@ -111,9 +204,10 @@
    * Confere dados salvos ou de backup. Lança erro em vez de aceitar algo pela metade.
    * Na versão 1 "empregado" valia para todos os anos: vira os anos com lançamento mais o atual,
    * para os relatórios continuarem mostrando o que já mostravam.
+   * Até a versão 2 não havia cidade nem nota: a nota fica null (não informado).
    */
   function validarDados(d, anoAtual) {
-    if (!d || (d.versao !== 1 && d.versao !== 2) || !d.mei || !Array.isArray(d.lancamentos)) {
+    if (!d || ![1, 2, 3].includes(d.versao) || !d.mei || !Array.isArray(d.lancamentos)) {
       throw new Error("Este arquivo não é um backup do Controlei.");
     }
     const m = d.mei;
@@ -122,25 +216,27 @@
       throw new Error("Os dados do MEI no arquivo estão inválidos.");
     }
     const anoOk = (a) => Number.isInteger(a) && a >= 1900 && a <= 9999;
-    if (d.versao === 2 && !(Array.isArray(m.empregadoAnos) && m.empregadoAnos.every(anoOk))) {
+    if (d.versao >= 2 && !(Array.isArray(m.empregadoAnos) && m.empregadoAnos.every(anoOk))) {
       throw new Error("Os dados do MEI no arquivo estão inválidos.");
     }
+    if (d.versao >= 3 && typeof m.cidade !== "string") throw new Error("Os dados do MEI no arquivo estão inválidos.");
     const ids = new Set();
     const lancamentos = d.lancamentos.map((l, i) => {
       const ok = l && typeof l.id === "string" && l.id && !ids.has(l.id) &&
         (l.tipo === "entrada" || l.tipo === "saida") && dataValida(l.data) &&
         Number.isSafeInteger(l.valor) && l.valor > 0 && l.valor <= VALOR_MAXIMO &&
         typeof l.descricao === "string" && l.descricao.trim() &&
-        (l.tipo === "saida" || l.receita === "comercio" || l.receita === "servicos");
+        (l.tipo === "saida" || ["comercio", "industria", "servicos"].includes(l.receita)) &&
+        (d.versao < 3 || l.nota === null || (l.tipo === "entrada" && typeof l.nota === "boolean"));
       if (!ok) throw new Error("O lançamento " + (i + 1) + " do arquivo está inválido.");
       ids.add(l.id);
-      return { id: l.id, tipo: l.tipo, data: l.data, valor: l.valor, descricao: l.descricao.slice(0, 200), receita: l.tipo === "entrada" ? l.receita : null };
+      return { id: l.id, tipo: l.tipo, data: l.data, valor: l.valor, descricao: l.descricao.slice(0, 200), receita: l.tipo === "entrada" ? l.receita : null, nota: d.versao >= 3 ? l.nota : null };
     });
-    const anos = d.versao === 2 ? m.empregadoAnos
+    const anos = d.versao >= 2 ? m.empregadoAnos
       : m.empregado === true ? [...lancamentos.map((l) => Number(l.data.slice(0, 4))), anoAtual].filter(anoOk) : [];
     return {
-      versao: 2,
-      mei: { nome: m.nome.slice(0, 160), cnpj: m.cnpj.slice(0, 18), abertura: m.abertura, limite: m.limite, empregadoAnos: [...new Set(anos)].sort((a, b) => a - b) },
+      versao: 3,
+      mei: { nome: m.nome.slice(0, 160), cnpj: m.cnpj.slice(0, 18), cidade: (d.versao >= 3 ? m.cidade : "").slice(0, 80), abertura: m.abertura, limite: m.limite, empregadoAnos: [...new Set(anos)].sort((a, b) => a - b) },
       lancamentos,
     };
   }
@@ -173,14 +269,15 @@
       .map((l) => [
         l.data.split("-").reverse().join("/"),
         l.tipo === "entrada" ? "Entrada" : "Saída",
-        l.receita === "comercio" ? "Comércio/Indústria" : l.receita === "servicos" ? "Serviços" : "",
+        l.receita ? RECEITAS[l.receita] : "",
+        l.nota === null ? "" : l.nota ? "Sim" : "Não",
         l.descricao,
         (l.valor / 100).toFixed(2).replace(".", ","),
       ]);
-    return "\uFEFF" + [["Data", "Tipo", "Receita", "Descrição", "Valor (R$)"], ...linhas].map((l) => l.map(celula).join(";")).join("\r\n");
+    return "\uFEFF" + [["Data", "Tipo", "Receita", "Nota fiscal", "Descrição", "Valor (R$)"], ...linhas].map((l) => l.map(celula).join(";")).join("\r\n");
   }
 
-  const api = { LIMITE_PADRAO, lerValor, formatarValor, dataValida, cnpjValido, limiteDoAno, situacao, resumo, filtrar, dadosVazios, validarDados, lembreteCopia, gerarCSV };
+  const api = { LIMITE_PADRAO, RECEITAS, lerValor, formatarValor, dataValida, cnpjValido, cpfValido, formatarDocumento, lerQuantidade, formatarQuantidade, subtotal, somarDias, porExtenso, limiteDoAno, situacao, resumo, resumoMensal, filtrar, dadosVazios, validarDados, lembreteCopia, gerarCSV };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Regras = api;
 })(typeof window !== "undefined" ? window : globalThis);

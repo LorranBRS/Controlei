@@ -3,7 +3,7 @@
  * VERSAO é calculada a partir dos arquivos: "node --test" acusa quando precisa mudar.
  */
 "use strict";
-const VERSAO = "04c181d40fb3";
+const VERSAO = "23e2bbdd8625";
 const PREFIXO = "controlei-"; // o endereço github.io é dividido com outros projetos da conta
 const CACHE = PREFIXO + VERSAO;
 const ARQUIVOS = ["index.html", "style.css", "regras.js", "app.js", "manifest.webmanifest", "icone-180.png", "icone-192.png", "icone-512.png"];

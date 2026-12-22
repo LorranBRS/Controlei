@@ -1,6 +1,6 @@
 # Controlei
 
-Controle simples para MEI, direto no navegador: entradas, saídas, limite anual e relatório para imprimir na hora da declaração (DASN-SIMEI).
+Controle simples para MEI, direto no navegador: entradas, saídas, limite anual, recibo e orçamento para o cliente, relatório mensal das receitas brutas e relatório anual para a declaração (DASN-SIMEI).
 
 É uma página estática publicada no GitHub Pages. **Não precisa de Docker, banco de dados, servidor nem instalação.**
 

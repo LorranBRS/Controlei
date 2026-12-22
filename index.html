@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#ffffff">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-doc="anual">
   <header class="topo nao-imprimir">
     <strong class="marca">Controlei</strong>
     <label class="ano">Ano <select id="ano"></select></label>
@@ -43,8 +43,10 @@
           <label><input type="radio" name="tipo" value="saida"> Saída</label>
         </fieldset>
         <fieldset class="opcoes" id="campo-receita"><legend>Receita de</legend>
-          <label><input type="radio" name="receita" value="comercio" required> Comércio / Indústria</label>
+          <label><input type="radio" name="receita" value="comercio" required> Comércio</label>
+          <label><input type="radio" name="receita" value="industria"> Indústria</label>
           <label><input type="radio" name="receita" value="servicos"> Serviços</label>
+          <label class="nota"><input type="checkbox" name="nota"> Emiti nota fiscal</label>
         </fieldset>
         <label>Valor (R$)<input name="valor" inputmode="decimal" placeholder="0,00" autocomplete="off" required></label>
         <label>Data<input name="data" type="date" min="2009-01-01" max="2099-12-31" required></label>
@@ -68,7 +70,99 @@
       <p id="lista-vazia" class="suave">Nenhum lançamento neste ano. Registre o primeiro no formulário acima.</p>
     </section>
 
-    <section class="cartao" id="relatorio">
+    <section class="cartao documento" id="recibo" hidden>
+      <div class="nao-imprimir">
+        <h2 id="titulo-recibo">Recibo</h2>
+        <form id="form-recibo">
+          <label>Nome do cliente<input name="cliente" maxlength="160" autocomplete="off" required></label>
+          <label>CPF ou CNPJ do cliente (opcional)<input name="documento" maxlength="18" autocomplete="off"></label>
+          <label class="largo">Referente a<input name="referente" maxlength="200" autocomplete="off" required></label>
+          <label>Data do recibo<input name="data" type="date" min="2009-01-01" max="2099-12-31" required></label>
+          <p class="suave largo">Os dados do cliente não ficam salvos: guarde o PDF. O recibo não substitui a nota fiscal, que é obrigatória quando o cliente é empresa.</p>
+          <p id="erro-recibo" class="aviso perigo largo" role="alert" hidden></p>
+          <div class="acoes largo">
+            <button class="principal">Imprimir / Salvar em PDF</button>
+            <button type="button" id="fechar-recibo">Fechar</button>
+          </div>
+        </form>
+      </div>
+      <div class="folha">
+        <p class="folha-topo"><strong>RECIBO</strong><strong id="rc-valor"></strong></p>
+        <p id="rc-texto"></p>
+        <p id="rc-local"></p>
+        <p class="assinatura"><span id="rc-nome"></span><br><span id="rc-cnpj"></span></p>
+      </div>
+    </section>
+
+    <section class="cartao documento" id="orcamento">
+      <div class="nao-imprimir">
+        <h2>Orçamento</h2>
+        <button id="abrir-orc" aria-expanded="false" aria-controls="corpo-orc">Fazer orçamento</button>
+      </div>
+      <div id="corpo-orc" hidden>
+        <form id="form-orc" class="nao-imprimir">
+          <label class="largo">Nome do cliente<input name="cliente" maxlength="160" autocomplete="off"></label>
+          <label>Data<input name="data" type="date" min="2009-01-01" max="2099-12-31"></label>
+          <label>Validade (dias)<input name="validade" inputmode="numeric" maxlength="3"></label>
+          <fieldset class="largo itens"><legend>Itens</legend>
+            <div id="o-itens"></div>
+            <button type="button" id="o-mais">Adicionar item</button>
+          </fieldset>
+          <label class="largo">Observações (opcional)<textarea name="obs" maxlength="1000" rows="3" placeholder="Ex.: prazo de entrega e forma de pagamento"></textarea></label>
+          <p class="suave largo">O rascunho fica guardado só neste navegador e não entra na cópia de segurança. Ao terminar, guarde o PDF.</p>
+          <p id="erro-orc" class="aviso perigo largo" role="alert" hidden></p>
+          <div class="acoes largo">
+            <button type="button" class="principal" id="imprimir-orc">Imprimir / Salvar em PDF</button>
+            <button type="button" id="limpar-orc">Limpar e começar outro</button>
+          </div>
+        </form>
+        <div class="folha">
+          <p class="folha-topo"><strong>ORÇAMENTO</strong><span id="o-data"></span></p>
+          <p><b id="o-nome"></b><br><span id="o-mei"></span></p>
+          <p><b>Cliente:</b> <span id="o-cliente"></span></p>
+          <table class="tabela-orc">
+            <thead><tr><th scope="col">Item</th><th scope="col">Qtd.</th><th scope="col">Preço</th><th scope="col">Subtotal</th></tr></thead>
+            <tbody id="o-linhas"></tbody>
+            <tfoot><tr><th scope="row" colspan="3">Total</th><td id="o-total"></td></tr></tfoot>
+          </table>
+          <p id="o-obs"></p>
+          <p id="o-validade"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="cartao documento" id="mensal">
+      <h2>Relatório mensal das receitas brutas</h2>
+      <label class="nao-imprimir mes-relatorio">Mês <select id="m-mes" autocomplete="off"></select></label>
+      <p id="m-aviso" class="aviso alerta nao-imprimir" role="status" hidden></p>
+      <p><b>CNPJ:</b> <span id="m-cnpj"></span><br><b>Empreendedor individual:</b> <span id="m-nome"></span><br><b>Período de apuração:</b> <span id="m-periodo"></span></p>
+      <table>
+        <tbody>
+          <tr class="grupo"><th scope="colgroup" colspan="2">Revenda de mercadorias (comércio)</th></tr>
+          <tr><th scope="row">I – Com dispensa de emissão de documento fiscal</th><td id="m-comercio-sem"></td></tr>
+          <tr><th scope="row">II – Com documento fiscal emitido</th><td id="m-comercio-com"></td></tr>
+          <tr class="total"><th scope="row">III – Total (I + II)</th><td id="m-comercio-total"></td></tr>
+          <tr class="grupo"><th scope="colgroup" colspan="2">Venda de produtos industrializados (indústria)</th></tr>
+          <tr><th scope="row">IV – Com dispensa de emissão de documento fiscal</th><td id="m-industria-sem"></td></tr>
+          <tr><th scope="row">V – Com documento fiscal emitido</th><td id="m-industria-com"></td></tr>
+          <tr class="total"><th scope="row">VI – Total (IV + V)</th><td id="m-industria-total"></td></tr>
+          <tr class="grupo"><th scope="colgroup" colspan="2">Prestação de serviços</th></tr>
+          <tr><th scope="row">VII – Com dispensa de emissão de documento fiscal</th><td id="m-servicos-sem"></td></tr>
+          <tr><th scope="row">VIII – Com documento fiscal emitido</th><td id="m-servicos-com"></td></tr>
+          <tr class="total"><th scope="row">IX – Total (VII + VIII)</th><td id="m-servicos-total"></td></tr>
+          <tr class="total geral"><th scope="row">X – Total geral das receitas brutas no mês (III + VI + IX)</th><td id="m-total"></td></tr>
+        </tbody>
+      </table>
+      <div class="so-imprimir">
+        <p>Local e data: <span id="m-local"></span></p>
+        <p class="assinatura">Assinatura do empresário</p>
+        <p>Encontram-se anexados a este relatório:<br>– os documentos fiscais comprobatórios das entradas de mercadorias e serviços tomados referentes ao período;<br>– as notas fiscais relativas às operações ou prestações realizadas eventualmente emitidas.</p>
+      </div>
+      <p class="suave nao-imprimir">Preencha até o dia 20 do mês seguinte, assine e guarde com as notas do mês.</p>
+      <div class="acoes nao-imprimir"><button class="principal" id="imprimir-mensal">Imprimir / Salvar em PDF</button></div>
+    </section>
+
+    <section class="cartao documento" id="relatorio">
       <h2>Relatório anual do MEI – <span class="txt-ano"></span></h2>
       <p id="r-mei"></p>
       <table>
@@ -97,7 +191,8 @@
       <h2>Dados do MEI</h2>
       <form id="form-mei">
         <label class="largo">Nome ou razão social<input name="nome" maxlength="160" autocomplete="organization"></label>
-        <label>CNPJ<input name="cnpj" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"></label>
+        <label>CNPJ<input name="cnpj" maxlength="18" placeholder="00.000.000/0000-00" autocomplete="off"></label>
+        <label>Cidade / UF (para os documentos)<input name="cidade" maxlength="80" placeholder="Ex.: Campinas/SP" autocomplete="off"></label>
         <label>Data de abertura<input name="abertura" type="date" min="2009-01-01" max="2099-12-31"></label>
         <label>Limite anual (R$)<input name="limite" inputmode="decimal" required></label>
         <label class="marcar"><input name="empregado" type="checkbox"> <span>Tive empregado em <span class="txt-ano"></span></span></label>

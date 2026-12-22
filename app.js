@@ -4,6 +4,8 @@
   const R = window.Regras;
   const CHAVE = "controlei:dados";
   const CHAVE_COPIA = "controlei:copia"; // só datas, para o lembrete de cópia
+  const CHAVE_ORC = "controlei:orcamento"; // rascunho, como foi digitado
+  const MAX_ITENS = 50;
   const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
   const $ = (id) => document.getElementById(id);
   const formLanc = $("form-lanc");
@@ -155,11 +157,14 @@
     $("lista").replaceChildren(...lista.map((l) => {
       const li = el("li");
       const info = el("div", l.descricao, "info");
-      const detalhe = l.tipo === "saida" ? "Saída" : l.receita === "comercio" ? "Comércio / Indústria" : "Serviços";
+      const detalhe = l.tipo === "saida" ? "Saída" : R.RECEITAS[l.receita] + (l.nota ? " · Com nota" : "");
       info.append(el("small", l.data.split("-").reverse().join("/") + " · " + detalhe));
       const repetir = el("button", "Repetir");
       repetir.setAttribute("aria-label", "Repetir " + l.descricao);
       repetir.onclick = () => repetirLanc(l);
+      const recibo = el("button", "Recibo");
+      recibo.setAttribute("aria-label", "Recibo de " + l.descricao);
+      recibo.onclick = () => abrirRecibo(l);
       const editar = el("button", "Editar");
       editar.setAttribute("aria-label", "Editar " + l.descricao);
       editar.onclick = () => editarLanc(l);
@@ -172,13 +177,16 @@
           desenhar();
         }
       };
-      li.append(info, el("b", (l.tipo === "entrada" ? "+ " : "− ") + f(l.valor), l.tipo === "entrada" ? "verde" : "vermelho"), repetir, editar, excluir);
+      li.append(info, el("b", (l.tipo === "entrada" ? "+ " : "− ") + f(l.valor), l.tipo === "entrada" ? "verde" : "vermelho"), repetir, ...(l.tipo === "entrada" ? [recibo] : []), editar, excluir);
       return li;
     }));
     $("lista-vazia").hidden = lista.length > 0;
 
+    desenharMensal();
+    desenharRecibo();
+    desenharOrc();
     $("r-mei").textContent = [dados.mei.nome || "Preencha os dados do MEI abaixo", dados.mei.cnpj && "CNPJ " + dados.mei.cnpj].filter(Boolean).join(" · ");
-    $("r-comercio").textContent = f(r.comercio);
+    $("r-comercio").textContent = f(r.comercio + r.industria);
     $("r-servicos").textContent = f(r.servicos);
     $("r-total").textContent = f(r.entradas);
     $("r-empregado").textContent = dados.mei.empregadoAnos.includes(ano) ? "Sim" : "Não";
@@ -194,6 +202,145 @@
     $("r-meses-total").replaceChildren(linha("Total", r));
   }
 
+  function desenharMensal() {
+    const mes = Number($("m-mes").value);
+    const r = R.resumoMensal(dados.lancamentos, ano, mes);
+    for (const tipo of Object.keys(R.RECEITAS)) {
+      for (const parte of ["sem", "com", "total"]) $("m-" + tipo + "-" + parte).textContent = R.formatarValor(r[tipo][parte]);
+    }
+    $("m-total").textContent = R.formatarValor(r.total);
+    $("m-nome").textContent = dados.mei.nome || "Preencha os dados do MEI abaixo";
+    $("m-cnpj").textContent = dados.mei.cnpj || "Preencha os dados do MEI abaixo";
+    $("m-periodo").textContent = MESES[mes - 1] + " de " + ano;
+    $("m-local").textContent = (dados.mei.cidade || "______________________") + ", ____/____/________";
+    mostrar($("m-aviso"), r.semInfo
+      ? (r.semInfo === 1 ? "1 entrada antiga deste mês não diz" : r.semInfo + " entradas antigas deste mês não dizem") +
+        " se teve nota fiscal e está contando como sem nota. Se era indústria, também pode estar em comércio. Para corrigir, use Editar e salve."
+      : "", "alerta");
+  }
+
+  function novoItemOrc(item) {
+    const div = el("div", undefined, "item-orc");
+    const campo = (rotulo, nome, valor, tamanho, teclado) => {
+      const label = el("label", rotulo);
+      const input = el("input");
+      input.dataset.campo = nome;
+      input.value = valor;
+      input.maxLength = tamanho;
+      input.autocomplete = "off";
+      if (teclado) input.inputMode = teclado;
+      label.append(input);
+      return label;
+    };
+    const tirar = el("button", "Tirar");
+    tirar.type = "button";
+    tirar.setAttribute("aria-label", "Tirar item");
+    tirar.onclick = () => {
+      div.remove();
+      $("o-mais").disabled = false;
+      if (!$("o-itens").children.length) novoItemOrc();
+      mudouOrc();
+    };
+    const i = item || { descricao: "", quantidade: "1", preco: "" };
+    div.append(campo("Descrição", "descricao", i.descricao, 200), campo("Qtd.", "quantidade", i.quantidade, 11, "decimal"), campo("Preço unitário (R$)", "preco", i.preco, 14, "decimal"), tirar);
+    $("o-itens").append(div);
+    $("o-mais").disabled = $("o-itens").children.length >= MAX_ITENS;
+    return div;
+  }
+
+  /** Itens digitados; linhas em branco ficam de fora. */
+  function lerItensOrc() {
+    return [...$("o-itens").children].map((div, i) => {
+      const v = (nome) => div.querySelector("[data-campo=" + nome + "]").value.trim();
+      return { linha: i + 1, descricao: v("descricao"), quantidade: v("quantidade"), preco: v("preco") };
+    }).filter((i) => i.descricao || i.preco);
+  }
+
+  const lerValidade = () => {
+    const t = $("form-orc").elements.validade.value.trim();
+    return /^\d{1,3}$/.test(t) && Number(t) > 0 ? Number(t) : NaN;
+  };
+
+  function preencherOrc(r) {
+    const texto = (v, padrao) => (typeof v === "string" ? v : padrao);
+    const c = $("form-orc").elements;
+    c.cliente.value = texto(r.cliente, "");
+    c.data.value = R.dataValida(r.data) ? r.data : hoje();
+    c.validade.value = texto(r.validade, "15");
+    c.obs.value = texto(r.obs, "");
+    $("o-itens").replaceChildren();
+    const itens = Array.isArray(r.itens) ? r.itens.filter((i) => i && typeof i === "object").slice(0, MAX_ITENS) : [];
+    itens.forEach((i) => novoItemOrc({ descricao: texto(i.descricao, ""), quantidade: texto(i.quantidade, "1"), preco: texto(i.preco, "") }));
+    if (!itens.length) novoItemOrc();
+  }
+
+  function mudouOrc() {
+    const c = $("form-orc").elements;
+    try {
+      localStorage.setItem(CHAVE_ORC, JSON.stringify({ cliente: c.cliente.value, data: c.data.value, validade: c.validade.value, obs: c.obs.value, itens: lerItensOrc() }));
+    } catch (e) { /* o orçamento ainda pode ser impresso */ }
+    desenharOrc();
+  }
+
+  function desenharOrc() {
+    const c = $("form-orc").elements;
+    const br = (iso) => iso.split("-").reverse().join("/");
+    const data = R.dataValida(c.data.value) ? c.data.value : hoje();
+    const validade = lerValidade();
+    let total = 0;
+    $("o-linhas").replaceChildren(...lerItensOrc().map((i) => {
+      const q = R.lerQuantidade(i.quantidade);
+      const p = R.lerValor(i.preco);
+      const ok = !Number.isNaN(q) && !Number.isNaN(p);
+      if (ok) total += R.subtotal(q, p);
+      const tr = el("tr");
+      const th = el("th", i.descricao || "—");
+      th.scope = "row";
+      tr.append(th, el("td", Number.isNaN(q) ? "—" : R.formatarQuantidade(q)), el("td", Number.isNaN(p) ? "—" : R.formatarValor(p)), el("td", ok ? R.formatarValor(R.subtotal(q, p)) : "—"));
+      return tr;
+    }));
+    $("o-total").textContent = R.formatarValor(total);
+    $("o-data").textContent = br(data);
+    $("o-nome").textContent = dados.mei.nome || "Preencha os dados do MEI abaixo";
+    $("o-mei").textContent = [dados.mei.cnpj && "CNPJ " + dados.mei.cnpj, dados.mei.cidade].filter(Boolean).join(" · ");
+    $("o-cliente").textContent = c.cliente.value.trim() || "____________________";
+    $("o-obs").textContent = c.obs.value.trim();
+    $("o-validade").textContent = Number.isNaN(validade) ? "" : "Orçamento válido até " + br(R.somarDias(data, validade)) + ".";
+  }
+
+  let reciboId = null;
+
+  function abrirRecibo(l) {
+    const c = $("form-recibo").elements;
+    reciboId = l.id;
+    c.cliente.value = "";
+    c.documento.value = "";
+    c.referente.value = l.descricao;
+    c.data.value = l.data;
+    mostrar($("erro-recibo"), "");
+    desenharRecibo();
+    $("titulo-recibo").scrollIntoView({ block: "center" });
+    c.cliente.focus({ preventScroll: true });
+  }
+
+  function desenharRecibo() {
+    const l = dados.lancamentos.find((x) => x.id === reciboId && x.tipo === "entrada");
+    $("recibo").hidden = !l;
+    if (!l) { reciboId = null; return; }
+    const c = $("form-recibo").elements;
+    const doc = c.documento.value.trim();
+    const docOk = R.cpfValido(doc) ? "CPF " : R.cnpjValido(doc) ? "CNPJ " : "";
+    const data = R.dataValida(c.data.value) ? c.data.value : l.data;
+    const [a, m, d] = data.split("-").map(Number);
+    $("rc-valor").textContent = R.formatarValor(l.valor);
+    $("rc-texto").textContent = "Recebi de " + (c.cliente.value.trim() || "____________________") +
+      (docOk ? ", " + docOk + R.formatarDocumento(doc) : "") + ", a quantia de " + R.formatarValor(l.valor) +
+      " (" + R.porExtenso(l.valor) + "), referente a: " + c.referente.value.trim().replace(/\.+$/, "") + ".";
+    $("rc-local").textContent = (dados.mei.cidade ? dados.mei.cidade + ", " : "") + (d === 1 ? "1º" : d) + " de " + MESES[m - 1].toLowerCase() + " de " + a + ".";
+    $("rc-nome").textContent = dados.mei.nome || "Preencha os dados do MEI abaixo";
+    $("rc-cnpj").textContent = dados.mei.cnpj && "CNPJ " + dados.mei.cnpj;
+  }
+
   function ajustarTipo() {
     const entrada = formLanc.elements.tipo.value === "entrada";
     $("campo-receita").hidden = !entrada;
@@ -201,10 +348,10 @@
   }
 
   function limparForm() {
-    const { tipo, receita } = formLanc.elements;
-    const anterior = [tipo.value, receita.value];
+    const { tipo, receita, nota } = formLanc.elements;
+    const anterior = [tipo.value, receita.value, nota.checked];
     formLanc.reset();
-    [tipo.value, receita.value] = anterior; // quem lança em sequência costuma repetir o tipo
+    [tipo.value, receita.value, nota.checked] = anterior; // quem lança em sequência costuma repetir o tipo
     formLanc.elements.data.value = hoje();
     editando = null;
     $("titulo-form").textContent = "Novo lançamento";
@@ -218,6 +365,7 @@
     const c = formLanc.elements;
     c.tipo.value = l.tipo;
     if (l.receita) c.receita.value = l.receita;
+    c.nota.checked = l.nota === true;
     c.valor.value = (l.valor / 100).toFixed(2).replace(".", ",");
     c.data.value = data;
     c.descricao.value = l.descricao;
@@ -260,6 +408,7 @@
     const c = formMei.elements;
     c.nome.value = dados.mei.nome;
     c.cnpj.value = dados.mei.cnpj;
+    c.cidade.value = dados.mei.cidade;
     c.abertura.value = dados.mei.abertura;
     c.limite.value = (dados.mei.limite / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
     preencherEmpregado();
@@ -292,7 +441,7 @@
     const erro = Number.isNaN(valor) ? "Digite um valor válido, como 150,00." : !R.dataValida(c.data.value) ? "Escolha uma data válida." : !descricao ? "Escreva uma descrição." : "";
     if (erro) return mostrar($("erro-lanc"), erro, "perigo");
     const tipo = c.tipo.value;
-    const l = { id: editando || novoId(), tipo, data: c.data.value, valor, descricao, receita: tipo === "entrada" ? c.receita.value : null };
+    const l = { id: editando || novoId(), tipo, data: c.data.value, valor, descricao, receita: tipo === "entrada" ? c.receita.value : null, nota: tipo === "entrada" ? c.nota.checked : null };
     if (!gravar({ ...dados, lancamentos: [...dados.lancamentos.filter((x) => x.id !== l.id), l] })) {
       return mostrar($("erro-lanc"), "O lançamento não foi salvo. Veja o aviso no topo da página.", "perigo");
     }
@@ -307,13 +456,14 @@
   formMei.onsubmit = (e) => {
     e.preventDefault();
     const c = formMei.elements;
-    const digitos = c.cnpj.value.replace(/\D/g, "");
+    const cnpj = c.cnpj.value.trim();
     const limite = R.lerValor(c.limite.value);
-    if (c.cnpj.value.trim() && !R.cnpjValido(digitos)) return mostrar($("msg-mei"), "CNPJ inválido. Confira os números.", "perigo");
+    if (cnpj && !R.cnpjValido(cnpj)) return mostrar($("msg-mei"), "CNPJ inválido. Confira os caracteres.", "perigo");
     if (Number.isNaN(limite)) return mostrar($("msg-mei"), "Digite um limite válido, como 81.000,00.", "perigo");
     const mei = {
       nome: c.nome.value.trim(),
-      cnpj: digitos.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"),
+      cnpj: cnpj && R.formatarDocumento(cnpj),
+      cidade: c.cidade.value.trim(),
       abertura: c.abertura.value,
       limite,
       empregadoAnos: [...dados.mei.empregadoAnos.filter((a) => a !== ano), ...(c.empregado.checked ? [ano] : [])].sort((a, b) => a - b),
@@ -324,9 +474,76 @@
     mostrar($("msg-mei"), "Dados salvos.");
   };
 
-  $("imprimir").onclick = () => window.print();
+  // Só um documento sai por vez. Volta ao anual no próximo toque ou tecla, e não no "afterprint",
+  // porque no celular ele pode disparar antes de a impressão ser montada.
+  const doc = document.body.dataset;
+  const voltarAoAnual = () => { doc.doc = "anual"; };
+  window.addEventListener("pointerdown", voltarAoAnual, true);
+  window.addEventListener("keydown", voltarAoAnual, true);
+  function imprimir(qual) {
+    doc.doc = qual;
+    window.print();
+  }
+  const nomePdf = () => doc.doc === "mensal" ? "receitas-mei-" + ano + "-" + $("m-mes").value.padStart(2, "0")
+    : doc.doc === "recibo" ? "recibo-" + $("form-recibo").elements.data.value
+    : doc.doc === "orcamento" ? "orcamento-" + $("form-orc").elements.data.value : "relatorio-mei-" + ano;
+
+  $("imprimir").onclick = () => imprimir("anual");
+  $("imprimir-mensal").onclick = () => {
+    if (!dados.mei.nome || !dados.mei.cnpj) return mostrar($("m-aviso"), "Antes de imprimir, preencha nome e CNPJ em Dados do MEI, no fim da página.", "perigo");
+    imprimir("mensal");
+  };
+  // Começa no mês que se declara agora: até o dia 20, o anterior
+  MESES.forEach((m, i) => $("m-mes").append(new Option(m, i + 1)));
+  $("m-mes").value = String(Math.max(1, Number(hoje().slice(5, 7)) - (Number(hoje().slice(8)) <= 20 ? 1 : 0)));
+  $("m-mes").onchange = desenharMensal;
+
+  $("abrir-orc").onclick = () => {
+    const abrir = $("corpo-orc").hidden;
+    $("corpo-orc").hidden = !abrir;
+    $("abrir-orc").textContent = abrir ? "Fechar orçamento" : "Fazer orçamento";
+    $("abrir-orc").setAttribute("aria-expanded", abrir);
+  };
+  $("form-orc").oninput = mudouOrc;
+  $("form-orc").onsubmit = (e) => e.preventDefault(); // Enter em um campo não deve imprimir
+  $("o-mais").onclick = () => novoItemOrc().querySelector("input").focus();
+  $("limpar-orc").onclick = () => {
+    if (!confirm("Apagar este orçamento e começar outro?")) return;
+    try { localStorage.removeItem(CHAVE_ORC); } catch (e) { /* nada guardado */ }
+    preencherOrc({});
+    mostrar($("erro-orc"), "");
+    desenharOrc();
+  };
+  $("imprimir-orc").onclick = () => {
+    const c = $("form-orc").elements;
+    const itens = lerItensOrc();
+    const ruim = itens.find((i) => !i.descricao || Number.isNaN(R.lerQuantidade(i.quantidade)) || Number.isNaN(R.lerValor(i.preco)));
+    const erro = !dados.mei.nome ? "Antes de imprimir, preencha seu nome em Dados do MEI, no fim da página."
+      : !c.cliente.value.trim() ? "Escreva o nome do cliente."
+      : !R.dataValida(c.data.value) ? "Escolha uma data válida."
+      : Number.isNaN(lerValidade()) ? "Digite a validade em dias, de 1 a 999."
+      : !itens.length ? "Adicione pelo menos um item."
+      : ruim ? "Confira o item " + ruim.linha + ": ele precisa de descrição, quantidade e preço válidos, como 2 e 150,00." : "";
+    mostrar($("erro-orc"), erro, "perigo");
+    if (!erro) imprimir("orcamento");
+  };
+
+  $("form-recibo").oninput = desenharRecibo;
+  $("fechar-recibo").onclick = () => { reciboId = null; desenharRecibo(); };
+  $("form-recibo").onsubmit = (e) => {
+    e.preventDefault();
+    const c = e.target.elements;
+    const documento = c.documento.value.trim();
+    const erro = !dados.mei.nome ? "Antes de imprimir, preencha seu nome em Dados do MEI, no fim da página."
+      : !c.cliente.value.trim() ? "Escreva o nome do cliente."
+      : documento && !R.cpfValido(documento) && !R.cnpjValido(documento) ? "CPF ou CNPJ do cliente inválido. Confira ou deixe em branco."
+      : !c.referente.value.trim() ? "Escreva a que se refere o recibo."
+      : !R.dataValida(c.data.value) ? "Escolha uma data válida." : "";
+    mostrar($("erro-recibo"), erro, "perigo");
+    if (!erro) imprimir("recibo");
+  };
   // O título da página vira o nome sugerido do PDF
-  window.addEventListener("beforeprint", () => { document.title = "relatorio-mei-" + ano; });
+  window.addEventListener("beforeprint", () => { document.title = nomePdf(); });
   window.addEventListener("afterprint", () => { document.title = "Controlei"; });
   $("csv").onclick = () => baixar("controlei-" + ano + ".csv", R.gerarCSV(dados.lancamentos, ano), "text/csv;charset=utf-8");
 
@@ -390,6 +607,9 @@
   carregar();
   limparForm();
   preencherMei();
+  let rascunho = null;
+  try { rascunho = JSON.parse(localStorage.getItem(CHAVE_ORC)); } catch (e) { /* começa em branco */ }
+  preencherOrc(rascunho || {});
   desenhar();
   protegerDados(false);
 })();
