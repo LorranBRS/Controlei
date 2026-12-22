@@ -1,0 +1,266 @@
+/* Tela do Controlei. Os dados ficam no localStorage deste navegador e nunca são enviados. */
+(function () {
+  "use strict";
+  const R = window.Regras;
+  const CHAVE = "controlei:dados";
+  const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  const $ = (id) => document.getElementById(id);
+  const formLanc = $("form-lanc");
+  const formMei = $("form-mei");
+
+  const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const novoId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+
+  let dados = R.dadosVazios();
+  let ano = Number(hoje().slice(0, 4));
+  let editando = null;
+  let bloqueado = false; // dados salvos ilegíveis: não sobrescrever
+
+  function mostrar(el, texto, classe) {
+    el.textContent = texto;
+    el.className = "aviso " + (classe || "") + (el.classList.contains("largo") ? " largo" : "") + (el.classList.contains("nao-imprimir") ? " nao-imprimir" : "");
+    el.hidden = !texto;
+  }
+
+  function carregar() {
+    try {
+      const bruto = localStorage.getItem(CHAVE);
+      dados = bruto ? R.validarDados(JSON.parse(bruto)) : R.dadosVazios();
+      bloqueado = false;
+      mostrar($("erro-salvar"), "");
+    } catch (e) {
+      bloqueado = true;
+      mostrar($("erro-salvar"), "Não consegui ler os dados salvos neste navegador. Nada foi apagado, mas novos lançamentos estão bloqueados. Restaure uma cópia de segurança para continuar.", "perigo");
+    }
+  }
+
+  /** Só troca os dados em memória depois que o navegador confirmou a gravação. */
+  function gravar(novos, forcar) {
+    if (bloqueado && !forcar) return false;
+    try {
+      localStorage.setItem(CHAVE, JSON.stringify(novos));
+    } catch (e) {
+      mostrar($("erro-salvar"), "O navegador não deixou salvar. Libere espaço ou saia do modo anônimo e tente de novo.", "perigo");
+      return false;
+    }
+    dados = novos;
+    bloqueado = false;
+    mostrar($("erro-salvar"), "");
+    return true;
+  }
+
+  function el(tag, texto, classe) {
+    const e = document.createElement(tag);
+    if (texto !== undefined) e.textContent = texto;
+    if (classe) e.className = classe;
+    return e;
+  }
+
+  function desenhar() {
+    const atual = Number(hoje().slice(0, 4));
+    const anos = new Set([atual, atual - 1, ano, ...dados.lancamentos.map((l) => Number(l.data.slice(0, 4)))]);
+    $("ano").replaceChildren(...[...anos].sort((a, b) => b - a).map((a) => new Option(a, a, false, a === ano)));
+    document.querySelectorAll(".txt-ano").forEach((e) => { e.textContent = ano; });
+
+    const f = R.formatarValor;
+    const r = R.resumo(dados.lancamentos, ano);
+    const limite = R.limiteDoAno(dados.mei.limite, dados.mei.abertura, ano);
+    const s = R.situacao(r.entradas, limite);
+    const mes = Number(hoje().slice(5, 7)) - 1;
+    const noMes = (v) => (ano === atual ? f(v) + " em " + MESES[mes].toLowerCase() : "Total do ano");
+
+    $("c-entradas").textContent = f(r.entradas);
+    $("c-saidas").textContent = f(r.saidas);
+    $("c-entradas-mes").textContent = noMes(r.meses[mes].entradas);
+    $("c-saidas-mes").textContent = noMes(r.meses[mes].saidas);
+    $("c-resultado").textContent = f(r.resultado);
+    $("c-resultado").className = r.resultado < 0 ? "vermelho" : "";
+    $("c-limite").textContent = s.percentual.toLocaleString("pt-BR") + "%";
+    $("barra").value = Math.min(s.percentual, 100);
+    $("barra").className = s.nivel;
+    $("c-resta").textContent = "Resta " + f(s.resta) + " de " + f(limite);
+    const semAviso = s.nivel === "ok" && limite > 0;
+    mostrar($("aviso-limite"), semAviso ? "" : s.texto, s.nivel === "excedido" || s.nivel === "desenquadrado" ? "perigo" : "alerta");
+
+    const lista = dados.lancamentos.filter((l) => Number(l.data.slice(0, 4)) === ano).sort((a, b) => b.data.localeCompare(a.data));
+    $("lista").replaceChildren(...lista.map((l) => {
+      const li = el("li");
+      const info = el("div", l.descricao, "info");
+      const detalhe = l.tipo === "saida" ? "Saída" : l.receita === "comercio" ? "Comércio / Indústria" : "Serviços";
+      info.append(el("small", l.data.split("-").reverse().join("/") + " · " + detalhe));
+      const editar = el("button", "Editar");
+      editar.setAttribute("aria-label", "Editar " + l.descricao);
+      editar.onclick = () => editarLanc(l);
+      const excluir = el("button", "Excluir");
+      excluir.setAttribute("aria-label", "Excluir " + l.descricao);
+      excluir.onclick = () => {
+        if (!confirm('Excluir "' + l.descricao + '" de ' + f(l.valor) + "? Não dá para desfazer.")) return;
+        if (gravar({ ...dados, lancamentos: dados.lancamentos.filter((x) => x.id !== l.id) })) {
+          if (editando === l.id) limparForm();
+          desenhar();
+        }
+      };
+      li.append(info, el("b", (l.tipo === "entrada" ? "+ " : "− ") + f(l.valor), l.tipo === "entrada" ? "verde" : "vermelho"), editar, excluir);
+      return li;
+    }));
+    $("lista-vazia").hidden = lista.length > 0;
+
+    $("r-mei").textContent = [dados.mei.nome || "Preencha os dados do MEI abaixo", dados.mei.cnpj && "CNPJ " + dados.mei.cnpj].filter(Boolean).join(" · ");
+    $("r-comercio").textContent = f(r.comercio);
+    $("r-servicos").textContent = f(r.servicos);
+    $("r-total").textContent = f(r.entradas);
+    $("r-empregado").textContent = dados.mei.empregado ? "Sim" : "Não";
+    $("r-limite").textContent = f(limite) + " (" + s.percentual.toLocaleString("pt-BR") + "% usado)";
+    const linha = (nome, m) => {
+      const tr = el("tr");
+      const th = el("th", nome);
+      th.scope = "row";
+      tr.append(th, el("td", f(m.entradas)), el("td", f(m.saidas)));
+      return tr;
+    };
+    $("r-meses").replaceChildren(...r.meses.map((m, i) => linha(MESES[i], m)));
+    $("r-meses-total").replaceChildren(linha("Total", r));
+  }
+
+  function ajustarTipo() {
+    const entrada = formLanc.elements.tipo.value === "entrada";
+    $("campo-receita").hidden = !entrada;
+    $("campo-receita").disabled = !entrada;
+  }
+
+  function limparForm() {
+    const { tipo, receita } = formLanc.elements;
+    const anterior = [tipo.value, receita.value];
+    formLanc.reset();
+    [tipo.value, receita.value] = anterior; // quem lança em sequência costuma repetir o tipo
+    formLanc.elements.data.value = hoje();
+    editando = null;
+    $("titulo-form").textContent = "Novo lançamento";
+    $("salvar-lanc").textContent = "Salvar lançamento";
+    $("cancelar-edicao").hidden = true;
+    mostrar($("erro-lanc"), "");
+    ajustarTipo();
+  }
+
+  function editarLanc(l) {
+    const c = formLanc.elements;
+    editando = l.id;
+    c.tipo.value = l.tipo;
+    if (l.receita) c.receita.value = l.receita;
+    c.valor.value = (l.valor / 100).toFixed(2).replace(".", ",");
+    c.data.value = l.data;
+    c.descricao.value = l.descricao;
+    $("titulo-form").textContent = "Editar lançamento";
+    $("salvar-lanc").textContent = "Salvar alteração";
+    $("cancelar-edicao").hidden = false;
+    mostrar($("erro-lanc"), "");
+    ajustarTipo();
+    $("titulo-form").scrollIntoView({ block: "center" });
+    c.valor.focus({ preventScroll: true });
+  }
+
+  function preencherMei() {
+    const c = formMei.elements;
+    c.nome.value = dados.mei.nome;
+    c.cnpj.value = dados.mei.cnpj;
+    c.abertura.value = dados.mei.abertura;
+    c.limite.value = (dados.mei.limite / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+    c.empregado.checked = dados.mei.empregado;
+  }
+
+  function baixar(nome, conteudo, tipo) {
+    const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    const a = el("a");
+    a.href = url;
+    a.download = nome;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  $("ano").onchange = (e) => { ano = Number(e.target.value); desenhar(); };
+  formLanc.addEventListener("change", ajustarTipo);
+  $("cancelar-edicao").onclick = limparForm;
+
+  formLanc.onsubmit = (e) => {
+    e.preventDefault();
+    const c = formLanc.elements;
+    const valor = R.lerValor(c.valor.value);
+    const descricao = c.descricao.value.trim();
+    const erro = Number.isNaN(valor) ? "Digite um valor válido, como 150,00." : !R.dataValida(c.data.value) ? "Escolha uma data válida." : !descricao ? "Escreva uma descrição." : "";
+    if (erro) return mostrar($("erro-lanc"), erro, "perigo");
+    const tipo = c.tipo.value;
+    const l = { id: editando || novoId(), tipo, data: c.data.value, valor, descricao, receita: tipo === "entrada" ? c.receita.value : null };
+    if (!gravar({ ...dados, lancamentos: [...dados.lancamentos.filter((x) => x.id !== l.id), l] })) {
+      return mostrar($("erro-lanc"), "O lançamento não foi salvo. Veja o aviso no topo da página.", "perigo");
+    }
+    ano = Number(l.data.slice(0, 4));
+    limparForm();
+    desenhar();
+  };
+
+  formMei.onsubmit = (e) => {
+    e.preventDefault();
+    const c = formMei.elements;
+    const digitos = c.cnpj.value.replace(/\D/g, "");
+    const limite = R.lerValor(c.limite.value);
+    if (c.cnpj.value.trim() && !R.cnpjValido(digitos)) return mostrar($("msg-mei"), "CNPJ inválido. Confira os números.", "perigo");
+    if (Number.isNaN(limite)) return mostrar($("msg-mei"), "Digite um limite válido, como 81.000,00.", "perigo");
+    const mei = {
+      nome: c.nome.value.trim(),
+      cnpj: digitos.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"),
+      abertura: c.abertura.value,
+      limite,
+      empregado: c.empregado.checked,
+    };
+    if (!gravar({ ...dados, mei })) return mostrar($("msg-mei"), "Os dados não foram salvos. Veja o aviso no topo da página.", "perigo");
+    preencherMei();
+    desenhar();
+    mostrar($("msg-mei"), "Dados salvos.");
+  };
+
+  $("imprimir").onclick = () => window.print();
+  // O título da página vira o nome sugerido do PDF
+  window.addEventListener("beforeprint", () => { document.title = "relatorio-mei-" + ano; });
+  window.addEventListener("afterprint", () => { document.title = "Controlei"; });
+  $("csv").onclick = () => baixar("controlei-" + ano + ".csv", R.gerarCSV(dados.lancamentos, ano), "text/csv;charset=utf-8");
+
+  $("baixar").onclick = () => {
+    if (bloqueado) return mostrar($("msg-copia"), "Os dados salvos estão ilegíveis, então não há cópia válida para baixar.", "perigo");
+    baixar("controlei-copia-" + hoje() + ".json", JSON.stringify(dados, null, 2), "application/json");
+  };
+  $("restaurar").onclick = () => $("arquivo").click();
+  $("arquivo").onchange = async (e) => {
+    const arquivo = e.target.files[0];
+    e.target.value = "";
+    if (!arquivo) return;
+    try {
+      let lido;
+      try { lido = JSON.parse(await arquivo.text()); } catch (_) { throw new Error("Este arquivo não é um backup do Controlei."); }
+      const novos = R.validarDados(lido);
+      if (!confirm("Restaurar " + novos.lancamentos.length + " lançamento(s)? Isso substitui tudo o que está neste navegador (" + dados.lancamentos.length + " lançamento(s)).")) return;
+      if (!gravar(novos, true)) throw new Error("A cópia não foi restaurada. Veja o aviso no topo da página.");
+      limparForm();
+      preencherMei();
+      desenhar();
+      mostrar($("msg-copia"), "Cópia restaurada.");
+    } catch (erro) {
+      mostrar($("msg-copia"), erro.message, "perigo");
+    }
+  };
+
+  // Outra aba alterou os dados: recarrega para uma não apagar o que a outra salvou
+  window.addEventListener("storage", (e) => {
+    if (e.key !== CHAVE && e.key !== null) return;
+    carregar();
+    if (editando && !dados.lancamentos.some((l) => l.id === editando)) limparForm();
+    preencherMei();
+    desenhar();
+  });
+
+  carregar();
+  limparForm();
+  preencherMei();
+  desenhar();
+})();

@@ -1,0 +1,42 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const R = require("../regras.js");
+
+const lanc = (extra) => ({ id: "a", tipo: "entrada", data: "2026-10-10", valor: 10000, descricao: "Venda", receita: "comercio", ...extra });
+
+test("lê valores digitados", () => {
+  for (const [t, v] of [["1.234,56", 123456], ["1234,5", 123450], ["1234.56", 123456], ["30.000", 3000000], ["R$ 50", 5000], ["0,29", 29]]) assert.equal(R.lerValor(t), v, t);
+  for (const t of ["", "0", "abc", "-5", "1,234", "1.23,45", "1,2,3"]) assert.ok(Number.isNaN(R.lerValor(t)), t);
+});
+test("limite proporcional", () => {
+  assert.equal(R.limiteDoAno(8100000, "2026-07-31", 2026), 4050000);
+  assert.equal(R.limiteDoAno(8100000, "2026-12-01", 2026), 675000);
+  assert.equal(R.limiteDoAno(8100000, "2025-07-01", 2026), 8100000);
+  assert.equal(R.limiteDoAno(8100000, "2027-01-01", 2026), 0);
+  assert.equal(R.limiteDoAno(8100000, "", 2026), 8100000);
+});
+test("níveis do limite", () => {
+  const n = (r) => R.situacao(r, 10000).nivel;
+  assert.deepEqual([6999, 7000, 9000, 10000, 10001, 12000, 12001].map(n), ["ok", "atencao", "critico", "critico", "excedido", "excedido", "desenquadrado"]);
+});
+test("resumo separa ano, mês e tipo de receita", () => {
+  const r = R.resumo([lanc(), lanc({ receita: "servicos", valor: 500 }), lanc({ tipo: "saida", receita: null, valor: 300 }), lanc({ data: "2025-12-31" })], 2026);
+  assert.deepEqual([r.comercio, r.servicos, r.entradas, r.saidas, r.resultado, r.meses[9].entradas], [10000, 500, 10500, 300, 10200, 10500]);
+});
+test("CNPJ e datas", () => {
+  assert.ok(R.cnpjValido("11.222.333/0001-81"));
+  assert.ok(!R.cnpjValido("11.222.333/0001-82"));
+  assert.ok(!R.cnpjValido("11111111111111"));
+  assert.ok(R.dataValida("2028-02-29"));
+  assert.ok(!R.dataValida("2026-02-30"));
+});
+test("backup: ida e volta, e recusa dados inválidos", () => {
+  const d = { ...R.dadosVazios(), lancamentos: [lanc()] };
+  assert.deepEqual(R.validarDados(JSON.parse(JSON.stringify(d))), d);
+  for (const ruim of [null, {}, { ...d, versao: 2 }, { ...d, lancamentos: [lanc({ valor: "10" })] }, { ...d, lancamentos: [lanc(), lanc()] }, { ...d, lancamentos: [lanc({ receita: null })] }]) assert.throws(() => R.validarDados(ruim));
+});
+test("CSV escapa aspas e fórmulas", () => {
+  const csv = R.gerarCSV([lanc({ descricao: '=1+"x"' })], 2026);
+  assert.ok(csv.includes(`"'=1+""x"""`));
+  assert.ok(csv.includes('"100,00"'));
+});

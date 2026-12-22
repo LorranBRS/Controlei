@@ -1,12 +1,11 @@
-# Controlei – gestão simples para MEI
+# Controlei – controle simples para MEI
 
-Responda sempre em **português do Brasil**. Este projeto é web (Next.js) e **não** tem relação com o projeto Arduino/CYD descrito no CLAUDE.md da pasta pai.
+Responda sempre em **português do Brasil**. Este projeto **não** tem relação com o projeto Arduino/CYD descrito no CLAUDE.md da pasta pai.
 
-- Stack: Next.js 14 App Router + TypeScript + Tailwind + Prisma/PostgreSQL + Zod. Especificação em `docs/ESPECIFICACAO.md`.
-- Banco local: `docker compose up -d` (porta **5433**, pois a 5432 é do PostgreSQL do sistema).
-- Dinheiro sempre em **centavos (Int)**; datas de lançamento `@db.Date` em UTC; "hoje" via `todayISO()` (fuso America/Sao_Paulo).
-- Toda query de dados de negócio deve filtrar por `userId`.
-- Regras do limite MEI ficam só em `src/lib/mei.ts`.
-- Rotas de API usam o wrapper `route()` de `src/lib/api.ts` e schemas de `src/lib/validators.ts`.
-- Após mudar `prisma/schema.prisma`: `npx prisma migrate dev --name <nome>` e `npm run db:sql`.
-- Validar com `npm run typecheck` e `npm run build`.
+- `main` é uma página estática (HTML, CSS e JavaScript puros) publicada pelo GitHub Pages a partir da raiz. Sem build, dependências, servidor ou Docker.
+- A versão Next.js + PostgreSQL está na branch `versao-completa`.
+- Os dados ficam no `localStorage` (chave `controlei:dados`). Mudou o formato? Aumente `versao` e converta os dados antigos em `validarDados`.
+- Dinheiro sempre em **centavos (inteiro)**; datas como texto `AAAA-MM-DD`; "hoje" no fuso America/Sao_Paulo.
+- Cálculos ficam só em `regras.js`, com testes em `testes/`. Rode `node --test`.
+- Texto digitado pelo usuário entra na tela por `textContent`, nunca por `innerHTML`.
+- Tudo na `main` pode ficar público: nunca commitar cópias de segurança nem dados reais.

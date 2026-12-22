@@ -3,3 +3,7 @@ node_modules
 .env
 *.tsbuildinfo
 next-env.d.ts
+
+# Copias de seguranca e planilhas exportadas (dados pessoais)
+controlei-*.json
+controlei-*.csv

@@ -1,0 +1,61 @@
+:root { --azul: #1d4ed8; --texto: #0f172a; --suave: #526077; --borda: #d8dee8; --verde: #047857; --vermelho: #be123c; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #f5f7fa; color: var(--texto); font: 16px/1.45 system-ui, sans-serif; }
+.topo { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 10px max(16px, calc((100% - 928px) / 2)); background: #fff; border-bottom: 1px solid var(--borda); }
+.marca { color: var(--azul); font-size: 1.25rem; }
+.topo .ano { display: flex; align-items: center; gap: 8px; }
+.topo select { width: auto; margin: 0; }
+main { max-width: 960px; margin: auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cartao { min-width: 0; padding: 18px; background: #fff; border: 1px solid var(--borda); border-radius: 12px; }
+.cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
+.cartoes .cartao { display: flex; flex-direction: column; gap: 3px; }
+.cartoes b { font-size: 1.4rem; overflow-wrap: anywhere; }
+small, .suave { color: var(--suave); }
+small { font-size: .82rem; }
+.suave { font-size: .9rem; }
+h2 { margin: 0 0 14px; font-size: 1.15rem; }
+h3 { margin: 22px 0 6px; font-size: 1rem; }
+.verde { color: var(--verde); }
+.vermelho { color: var(--vermelho); }
+form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+form label { font-size: .9rem; font-weight: 600; }
+.largo { grid-column: 1 / -1; }
+input, select, button { font: inherit; }
+input:not([type=radio], [type=checkbox]), select { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; border: 1px solid #aeb8c7; border-radius: 8px; background: #fff; color: inherit; font-weight: 400; }
+.opcoes { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; border: 0; }
+.opcoes legend { font-size: .9rem; font-weight: 600; }
+.opcoes label, .marcar { display: flex; align-items: center; gap: 7px; min-height: 44px; font-weight: 400; }
+.marcar { align-self: end; }
+input[type=radio], input[type=checkbox] { width: 19px; height: 19px; margin: 0; accent-color: var(--azul); }
+.acoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+button { min-height: 44px; padding: 8px 16px; border: 1px solid #aeb8c7; border-radius: 8px; background: #fff; color: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: #eef2f8; }
+button.principal { background: var(--azul); border-color: var(--azul); color: #fff; }
+button.principal:hover { background: #1e40af; }
+:focus-visible { outline: 3px solid #93b4fb; outline-offset: 2px; }
+progress { width: 100%; height: 10px; accent-color: var(--verde); }
+progress.atencao, progress.critico { accent-color: #b45309; }
+progress.excedido, progress.desenquadrado { accent-color: var(--vermelho); }
+.aviso { margin: 0; padding: 10px 14px; border: 1px solid #86cfae; border-radius: 8px; background: #ecfdf5; color: #065f46; }
+.aviso.alerta { border-color: #f1c566; background: #fffbeb; color: #7c3f06; }
+.aviso.perigo { border-color: #f5a3b3; background: #fff1f2; color: #9f1239; }
+#msg-copia { margin-top: 12px; }
+#lista { list-style: none; margin: 0; padding: 0; }
+#lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 0; border-top: 1px solid #e8ecf2; }
+#lista .info { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+#lista .info small { display: block; }
+#lista b { white-space: nowrap; }
+#lista button { min-height: 40px; padding: 6px 10px; font-size: .86rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 7px 4px; border-bottom: 1px solid #e3e8ef; text-align: right; font-variant-numeric: tabular-nums; }
+th:first-child { text-align: left; font-weight: 400; }
+thead th, .total th, .total td, tfoot th, tfoot td { font-weight: 700 !important; }
+@media (max-width: 520px) { form { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  .nao-imprimir { display: none !important; }
+  body { background: #fff; font-size: 11pt; }
+  main { max-width: none; padding: 0; display: block; }
+  .cartao { border: 0; padding: 0; }
+  tr { break-inside: avoid; }
+}

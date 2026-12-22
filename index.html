@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Controle simples para MEI: entradas, saídas, limite anual e relatório para a declaração.">
+  <title>Controlei</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo nao-imprimir">
+    <strong class="marca">Controlei</strong>
+    <label class="ano">Ano <select id="ano"></select></label>
+  </header>
+
+  <main>
+    <p id="erro-salvar" class="aviso perigo nao-imprimir" role="alert" hidden></p>
+    <noscript><p class="aviso perigo">Ative o JavaScript do navegador para usar o Controlei.</p></noscript>
+    <p id="aviso-limite" class="aviso nao-imprimir" role="status" hidden></p>
+
+    <section class="cartoes nao-imprimir" aria-label="Resumo">
+      <div class="cartao"><span>Entradas</span><b id="c-entradas" class="verde"></b><small id="c-entradas-mes"></small></div>
+      <div class="cartao"><span>Saídas</span><b id="c-saidas" class="vermelho"></b><small id="c-saidas-mes"></small></div>
+      <div class="cartao"><span>Resultado</span><b id="c-resultado"></b><small>Entradas menos saídas do ano</small></div>
+      <div class="cartao"><span>Limite do MEI</span><b id="c-limite"></b><progress id="barra" max="100" aria-label="Uso do limite do MEI"></progress><small id="c-resta"></small></div>
+    </section>
+
+    <section class="cartao nao-imprimir">
+      <h2 id="titulo-form">Novo lançamento</h2>
+      <form id="form-lanc">
+        <fieldset class="opcoes"><legend>Tipo</legend>
+          <label><input type="radio" name="tipo" value="entrada" checked> Entrada</label>
+          <label><input type="radio" name="tipo" value="saida"> Saída</label>
+        </fieldset>
+        <fieldset class="opcoes" id="campo-receita"><legend>Receita de</legend>
+          <label><input type="radio" name="receita" value="comercio" required> Comércio / Indústria</label>
+          <label><input type="radio" name="receita" value="servicos"> Serviços</label>
+        </fieldset>
+        <label>Valor (R$)<input name="valor" inputmode="decimal" placeholder="0,00" autocomplete="off" required></label>
+        <label>Data<input name="data" type="date" min="2009-01-01" max="2099-12-31" required></label>
+        <label class="largo">Descrição<input name="descricao" maxlength="200" placeholder="Ex.: Venda para Maria" autocomplete="off" required></label>
+        <p id="erro-lanc" class="aviso perigo largo" role="alert" hidden></p>
+        <div class="acoes largo">
+          <button class="principal" id="salvar-lanc">Salvar lançamento</button>
+          <button type="button" id="cancelar-edicao" hidden>Cancelar edição</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="cartao nao-imprimir">
+      <h2>Lançamentos de <span class="txt-ano"></span></h2>
+      <ul id="lista"></ul>
+      <p id="lista-vazia" class="suave">Nenhum lançamento neste ano. Registre o primeiro no formulário acima.</p>
+    </section>
+
+    <section class="cartao" id="relatorio">
+      <h2>Relatório anual do MEI – <span class="txt-ano"></span></h2>
+      <p id="r-mei"></p>
+      <table>
+        <tbody>
+          <tr><th scope="row">Receita de comércio, indústria e transporte</th><td id="r-comercio"></td></tr>
+          <tr><th scope="row">Receita de serviços</th><td id="r-servicos"></td></tr>
+          <tr class="total"><th scope="row">Receita bruta total</th><td id="r-total"></td></tr>
+          <tr><th scope="row">Teve empregado?</th><td id="r-empregado"></td></tr>
+          <tr><th scope="row">Limite do ano</th><td id="r-limite"></td></tr>
+        </tbody>
+      </table>
+      <h3>Mês a mês</h3>
+      <table>
+        <thead><tr><th scope="col">Mês</th><th scope="col">Entradas</th><th scope="col">Saídas</th></tr></thead>
+        <tbody id="r-meses"></tbody>
+        <tfoot id="r-meses-total"></tfoot>
+      </table>
+      <p class="suave">Relatório de apoio para preencher a DASN-SIMEI. Não substitui a declaração oficial.</p>
+      <div class="acoes nao-imprimir">
+        <button class="principal" id="imprimir">Imprimir / Salvar em PDF</button>
+        <button id="csv">Baixar planilha (CSV)</button>
+      </div>
+    </section>
+
+    <section class="cartao nao-imprimir">
+      <h2>Dados do MEI</h2>
+      <form id="form-mei">
+        <label class="largo">Nome ou razão social<input name="nome" maxlength="160" autocomplete="organization"></label>
+        <label>CNPJ<input name="cnpj" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off"></label>
+        <label>Data de abertura<input name="abertura" type="date" min="2009-01-01" max="2099-12-31"></label>
+        <label>Limite anual (R$)<input name="limite" inputmode="decimal" required></label>
+        <label class="marcar"><input name="empregado" type="checkbox"> Tive empregado no ano</label>
+        <p id="msg-mei" class="aviso largo" role="status" hidden></p>
+        <div class="acoes largo"><button class="principal">Salvar dados</button></div>
+      </form>
+    </section>
+
+    <section class="cartao nao-imprimir">
+      <h2>Cópia de segurança</h2>
+      <p>Seus dados ficam só neste navegador. Se você limpar os dados dele ou trocar de aparelho, eles não vão junto. Baixe uma cópia de vez em quando.</p>
+      <div class="acoes">
+        <button id="baixar">Baixar cópia</button>
+        <button id="restaurar">Restaurar cópia</button>
+        <input type="file" id="arquivo" accept=".json,application/json" aria-label="Arquivo de cópia" hidden>
+      </div>
+      <p id="msg-copia" class="aviso" role="status" hidden></p>
+    </section>
+  </main>
+  <script src="regras.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
